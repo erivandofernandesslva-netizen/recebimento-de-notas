@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Controle de Recebimento de Notas</title>
+  <style>
+    :root{font-family:system-ui,-apple-system,Segoe UI,Roboto,'Helvetica Neue',Arial}
+    body{max-width:900px;margin:28px auto;padding:20px;background:#f7f9fc;border-radius:10px}
+    h1{margin:0 0 12px;font-size:20px}
+    form{display:grid;grid-template-columns:150px 1fr;gap:10px 14px;align-items:center}
+    label{font-size:14px}
+    input[type=text]{padding:8px;border-radius:6px;border:1px solid #cbd5e1}
+    .controls{display:flex;gap:8px;align-items:center;margin-top:8px}
+    button{padding:8px 12px;border-radius:8px;border:0;background:#2563eb;color:#fff;cursor:pointer}
+    button.secondary{background:#64748b}
+    button.print{background:#16a34a}
+    table{width:100%;border-collapse:collapse;margin-top:16px}
+    th,td{padding:8px;border-bottom:1px solid #e6eef8;text-align:left}
+    .small{font-size:13px;color:#475569}
+    .count{margin-top:12px;font-weight:600}
+    .id-bubble{background:#eef2ff;padding:6px 8px;border-radius:8px;border:1px solid #c7d2fe;display:inline-block}
+    .row-actions{display:flex;gap:6px}
+
+    footer{margin-top:20px;text-align:right;font-size:14px;font-weight:bold;}
+
+    @media print {
+      body{background:#fff;max-width:none;margin:0;padding:0}
+      form,.controls button,.row-actions,.acoes-coluna{display:none!important}
+      table{border:1px solid #000;margin-top:10px}
+      th,td{border:1px solid #000}
+      h1{text-align:center;margin-top:10px}
+      footer{display:block;text-align:right;margin:20px;font-size:14px;}
+    }
+  </style>
+</head>
+<body>
+  <h1>Controle de Recebimento de Notas</h1>
+  <div class="small">ID atual: <span id="currentId" class="id-bubble">1</span></div>
+
+  <form id="notaForm" autocomplete="off">
+    <label for="data">Data (DD/MM/AAAA)</label>
+    <input id="data" name="data" type="text" maxlength="10" placeholder="DD/MM/AAAA" required />
+
+    <label for="numero">Número da Nota</label>
+    <input id="numero" name="numero" type="text" inputmode="numeric" required />
+
+    <label for="empresa">Empresa</label>
+    <input id="empresa" name="empresa" type="text" required />
+
+    <div></div>
+    <div class="controls">
+      <button id="cadastrar" type="button">Cadastrar</button>
+      <button id="imprimir" type="button" class="print">Imprimir PDF</button>
+      <button id="limpar" type="button" class="secondary">Limpar lista</button>
+      <div class="small" style="margin-left:auto">Total: <span id="total">0</span></div>
+    </div>
+  </form>
+
+  <table id="tabela" aria-live="polite">
+    <thead>
+      <tr><th>ID</th><th>Data</th><th>Nº Nota</th><th>Empresa</th><th class="acoes-coluna">Ações</th></tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+  <footer id="footerPrint" style="display:none">Total de notas recebidas: <span id="totalPrint">0</span></footer>
+
+  <script>
+    const STORAGE_KEY = 'controleNotas_v1';
+    const form = document.getElementById('notaForm');
+    const inputs = [document.getElementById('data'), document.getElementById('numero'), document.getElementById('empresa')];
+    const currentIdEl = document.getElementById('currentId');
+    const totalEl = document.getElementById('total');
+    const totalPrintEl = document.getElementById('totalPrint');
+    const tbody = document.querySelector('#tabela tbody');
+    const btnCadastrar = document.getElementById('cadastrar');
+    const btnLimpar = document.getElementById('limpar');
+    const btnImprimir = document.getElementById('imprimir');
+
+    let notas = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+
+    function nextId(){
+      if(notas.length === 0) return 1;
+      const max = Math.max(...notas.map(n=>n.id));
+      return max + 1;
+    }
+
+    function atualizarUI(){
+      currentIdEl.textContent = nextId();
+      totalEl.textContent = notas.length;
+      totalPrintEl.textContent = notas.length;
+      tbody.innerHTML = '';
+      notas.forEach(n => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${n.id}</td><td>${n.data}</td><td>${n.numero}</td><td>${n.empresa}</td><td class='row-actions acoes-coluna'><button data-id='${n.id}' class='btn-del'>Excluir</button></td>`;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function salvar(){
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(notas));
+      atualizarUI();
+    }
+
+    function cadastrar(){
+      const dataTexto = inputs[0].value.trim();
+      const numero = inputs[1].value.trim();
+      const empresa = inputs[2].value.trim();
+      if(!dataTexto||!numero||!empresa) return alert('Preencha todos os campos.');
+      const item = { id: nextId(), data: dataTexto, numero, empresa };
+      notas.push(item);
+      salvar();
+      inputs.forEach(i=>i.value='');
+      inputs[0].focus();
+    }
+
+    const dataInput = document.getElementById('data');
+    dataInput.addEventListener('input', e => {
+      let valor = e.target.value.replace(/\D/g, '');
+      if(valor.length > 2 && valor.length <= 4) {
+        valor = valor.replace(/(\d{2})(\d+)/, '$1/$2');
+      } else if(valor.length > 4) {
+        valor = valor.replace(/(\d{2})(\d{2})(\d{1,4})/, '$1/$2/$3');
+      }
+      e.target.value = valor;
+    });
+
+    inputs.forEach((inp, idx) => {
+      inp.addEventListener('keydown', e => {
+        if(e.key === 'Enter'){
+          e.preventDefault();
+          const next = inputs[idx+1];
+          if(next){
+            next.focus();
+            next.select && next.select();
+          } else {
+            cadastrar();
+          }
+        }
+      });
+    });
+
+    btnCadastrar.addEventListener('click', cadastrar);
+    btnLimpar.addEventListener('click', ()=>{
+      if(!confirm('Apagar todas as notas salvas?')) return;
+      notas = [];
+      salvar();
+    });
+
+    btnImprimir.addEventListener('click', ()=>{
+      document.getElementById('footerPrint').style.display = 'block';
+      window.print();
+      document.getElementById('footerPrint').style.display = 'none';
+    });
+
+    tbody.addEventListener('click', e => {
+      const b = e.target.closest('button[data-id]');
+      if(!b) return;
+      const id = Number(b.getAttribute('data-id'));
+      notas = notas.filter(n => n.id !== id);
+      salvar();
+    });
+
+    function setDefaultDate(){
+      const hoje = new Date();
+      const dia = String(hoje.getDate()).padStart(2,'0');
+      const mes = String(hoje.getMonth()+1).padStart(2,'0');
+      const ano = hoje.getFullYear();
+      dataInput.value = `${dia}/${mes}/${ano}`;
+    }
+
+    setDefaultDate();
+    atualizarUI();
+    inputs[0].focus();
+  </script>
+</body>
+</html>
